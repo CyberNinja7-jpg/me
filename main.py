@@ -28,7 +28,6 @@ DEMO_SCRIPT = [
 ]
 
 
-<<<<<<< HEAD
 def _role_responder():
     """Scripted models for the offline multi-agent demo (a real run uses a real model instead)."""
     import re
@@ -56,8 +55,6 @@ def _role_responder():
     return responder
 
 
-=======
->>>>>>> 77e69b8b598dde4fbf7208e24cf1d16f445d645e
 def parse_args(argv=None):
     p = argparse.ArgumentParser(prog="rahl", description="RAHL autonomous coding agent")
     p.add_argument("goal", nargs="*", help="goal to run (omit for interactive chat)")
@@ -67,27 +64,22 @@ def parse_args(argv=None):
     p.add_argument("--permissions", choices=["readonly", "standard", "full"], help="permission preset")
     p.add_argument("--no-plan", action="store_true", help="skip the planning step")
     p.add_argument("--quiet", action="store_true", help="do not print each tool call")
-<<<<<<< HEAD
     p.add_argument("--build", action="store_true", help="run the goal through the multi-agent workflow")
     p.add_argument("--deploy", action="store_true", help="with --build: deploy at the end if configured and approved")
     p.add_argument("--demo", action="store_true", help="offline demo using a scripted mock model")
     p.add_argument("--demo-build", action="store_true", help="offline demo of the multi-agent workflow (scripted models, real tests)")
-=======
-    p.add_argument("--demo", action="store_true", help="offline demo using a scripted mock model")
->>>>>>> 77e69b8b598dde4fbf7208e24cf1d16f445d645e
     p.add_argument("--dashboard", action="store_true", help="serve the status dashboard")
     p.add_argument("--desktop", action="store_true", help="open the desktop window")
     p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--host", default="127.0.0.1", help="dashboard bind address (non-loopback forces read-only)")
+    p.add_argument("--read-only", action="store_true", help="dashboard: show data only, never start builds")
     return p.parse_args(argv)
 
 
 def build_agent(args):
-<<<<<<< HEAD
     if args.demo_build:
         return Agent(provider=MockProvider(responder=_role_responder()), workspace=args.workspace, preset="standard",
                      plan=False, db=Database(":memory:"))
-=======
->>>>>>> 77e69b8b598dde4fbf7208e24cf1d16f445d645e
     if args.demo:
         return Agent(provider=MockProvider(list(DEMO_SCRIPT)), workspace=args.workspace,
                      preset="standard", plan=True, db=Database(":memory:"))
@@ -100,16 +92,24 @@ def build_agent(args):
 
 def main(argv=None):
     args = parse_args(argv)
+    agent = build_agent(args) if not args.dashboard else None
     if args.dashboard:
-        Dashboard(Database()).serve(port=args.port)
+        # An agent can run commands, so it is attached only on loopback. A public host (e.g. Render) is read-only.
+        public = args.host not in ("127.0.0.1", "localhost", "::1")
+        if args.read_only or public:
+            Dashboard(Database()).serve(port=args.port, host=args.host)
+            return 0
+        try:
+            agent = build_agent(args)
+        except Exception as e:
+            print(f"Dashboard is read-only (no agent: {e})")
+        Dashboard(agent.db if agent else Database(), agent=agent).serve(port=args.port, host=args.host)
         return 0
-    agent = build_agent(args)
     if args.desktop:
         from interface.desktop import DesktopApp
         DesktopApp(agent).run()
         return 0
     chat = ChatInterface(agent, verbose=not args.quiet)
-<<<<<<< HEAD
     if args.demo_build:
         r = agent.build("write calc.py with an add(a, b) function and test it")
         print(f"\n{r.verdict}  (report: {r.report_path})\n\n{r.report}")
@@ -118,8 +118,6 @@ def main(argv=None):
         r = agent.build(" ".join(args.goal), deploy=args.deploy)
         print(f"\n{r.verdict}  (report: {r.report_path})\n\n{r.report}")
         return 0 if r.success else 1
-=======
->>>>>>> 77e69b8b598dde4fbf7208e24cf1d16f445d645e
     if args.goal or args.demo:
         goal = " ".join(args.goal) or "Create hello.py that prints a greeting, then run it"
         text, _ = chat.handle(goal)
