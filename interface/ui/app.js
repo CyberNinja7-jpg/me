@@ -100,7 +100,7 @@ function workspacePage() {
   return header("Workspace", "Describe a software task. RAHL runs the multi-agent workflow and reports recorded evidence.") +
     `<div class="workspace-box"><h2>What are we building today?</h2>
       <p style="color:#8FA6BC;margin-top:10px">${can ? "Runs on this machine with the permissions and sandbox shown in Settings." :
-        "This dashboard is read-only here (no agent attached). Locally: python3 main.py --dashboard. On a server: set RAHL_DASHBOARD_TOKEN and your model settings."}</p>
+        "No agent is attached (the model could not be set up). Check RAHL_PROVIDER / RAHL_API_KEY, or start with: python3 main.py --dashboard"}</p>
       <div class="prompt-box"><textarea id="workspace-prompt" ${can ? "" : "disabled"} placeholder="Describe your application, feature or coding task..."></textarea>
       <div class="prompt-actions"><div><label style="color:#8FA6BC;font-size:12px"><input type="checkbox" id="ws-deploy" disabled> deploy (CLI only: needs explicit approval)</label></div>
       <button class="primary-button" id="ws-start" ${can ? "" : "disabled"} onclick="startBuild()">▶ Start build</button></div></div>

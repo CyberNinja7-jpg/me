@@ -72,7 +72,7 @@ def parse_args(argv=None):
     p.add_argument("--dashboard", action="store_true", help="serve the status dashboard")
     p.add_argument("--desktop", action="store_true", help="open the desktop window")
     p.add_argument("--port", type=int, default=8765)
-    p.add_argument("--host", default="127.0.0.1", help="dashboard bind address (non-loopback forces read-only)")
+    p.add_argument("--host", default="127.0.0.1", help="dashboard bind address (0.0.0.0 for hosting)")
     p.add_argument("--read-only", action="store_true", help="dashboard: show data only, never start builds")
     return p.parse_args(argv)
 
@@ -95,22 +95,19 @@ def main(argv=None):
     args = parse_args(argv)
     agent = build_agent(args) if not args.dashboard else None
     if args.dashboard:
-        # An agent can run commands, so it is attached only on loopback. A public host (e.g. Render) is read-only.
         public = args.host not in ("127.0.0.1", "localhost", "::1")
         token = os.getenv("RAHL_DASHBOARD_TOKEN", "")
-        if args.read_only or (public and len(token) < 12):
-            if public and not args.read_only:
-                print("Public host without RAHL_DASHBOARD_TOKEN (12+ characters): dashboard is READ-ONLY.")
+        if args.read_only:
             Dashboard(Database()).serve(port=args.port, host=args.host)
             return 0
-        if public:
-            settings.AUTO_APPROVE = False
-            print("Public host with token: builds enabled. Commands run on THIS server.")
+        if public and not token:
+            print("WARNING: public host and no RAHL_DASHBOARD_TOKEN: anyone with the URL can start builds "
+                  "(run commands on this server). Set RAHL_DASHBOARD_TOKEN to require a password.")
         try:
             agent = build_agent(args)
         except Exception as e:
             print(f"Dashboard is read-only (no agent: {e})")
-        Dashboard(agent.db if agent else Database(), agent=agent, token=token if public else None).serve(port=args.port, host=args.host)
+        Dashboard(agent.db if agent else Database(), agent=agent, token=token or None).serve(port=args.port, host=args.host)
         return 0
     if args.desktop:
         from interface.desktop import DesktopApp
