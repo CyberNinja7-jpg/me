@@ -8,6 +8,7 @@ Examples:
   python3 main.py --desktop               small desktop window
 """
 import argparse
+import os
 import sys
 
 from brain.response_engine import MockProvider, build_provider
@@ -96,14 +97,20 @@ def main(argv=None):
     if args.dashboard:
         # An agent can run commands, so it is attached only on loopback. A public host (e.g. Render) is read-only.
         public = args.host not in ("127.0.0.1", "localhost", "::1")
-        if args.read_only or public:
+        token = os.getenv("RAHL_DASHBOARD_TOKEN", "")
+        if args.read_only or (public and len(token) < 12):
+            if public and not args.read_only:
+                print("Public host without RAHL_DASHBOARD_TOKEN (12+ characters): dashboard is READ-ONLY.")
             Dashboard(Database()).serve(port=args.port, host=args.host)
             return 0
+        if public:
+            settings.AUTO_APPROVE = False
+            print("Public host with token: builds enabled. Commands run on THIS server.")
         try:
             agent = build_agent(args)
         except Exception as e:
             print(f"Dashboard is read-only (no agent: {e})")
-        Dashboard(agent.db if agent else Database(), agent=agent).serve(port=args.port, host=args.host)
+        Dashboard(agent.db if agent else Database(), agent=agent, token=token if public else None).serve(port=args.port, host=args.host)
         return 0
     if args.desktop:
         from interface.desktop import DesktopApp

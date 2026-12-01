@@ -25,9 +25,25 @@ function table(cols, rows, none) {
     rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("") + `</tbody></table></div>`;
 }
 
+function tok() { try { return sessionStorage.getItem("rahl_token") || ""; } catch (e) { return ""; } }
+async function api(path, opts) {
+  opts = opts || {};
+  opts.headers = Object.assign({"X-RAHL-Token": tok()}, opts.headers || {});
+  let r = await fetch(path, Object.assign({cache: "no-store"}, opts));
+  if (r.status === 401) {
+    const t = prompt("This RAHL server is protected. Enter the access token (RAHL_DASHBOARD_TOKEN):");
+    if (t === null) return r;
+    try { sessionStorage.setItem("rahl_token", t); } catch (e) {}
+    opts.headers["X-RAHL-Token"] = t;
+    r = await fetch(path, Object.assign({cache: "no-store"}, opts));
+  }
+  return r;
+}
+
 async function load() {
   try {
-    const r = await fetch("api/state", {cache: "no-store"});
+    const r = await api("api/state");
+    if (r.status === 401) { document.getElementById("footer-status").textContent = "RAHL AI Studio · token required (reload to enter it)"; return; }
     S = await r.json();
     document.getElementById("footer-status").textContent =
       `RAHL AI Studio · live data · ${S.counts.workflows} workflows · ${S.counts.agent_runs} agent runs · updated ${new Date().toLocaleTimeString()}`;
@@ -84,7 +100,7 @@ function workspacePage() {
   return header("Workspace", "Describe a software task. RAHL runs the multi-agent workflow and reports recorded evidence.") +
     `<div class="workspace-box"><h2>What are we building today?</h2>
       <p style="color:#8FA6BC;margin-top:10px">${can ? "Runs on this machine with the permissions and sandbox shown in Settings." :
-        "This dashboard is read-only here (no agent attached). Start it with: python3 main.py --dashboard"}</p>
+        "This dashboard is read-only here (no agent attached). Locally: python3 main.py --dashboard. On a server: set RAHL_DASHBOARD_TOKEN and your model settings."}</p>
       <div class="prompt-box"><textarea id="workspace-prompt" ${can ? "" : "disabled"} placeholder="Describe your application, feature or coding task..."></textarea>
       <div class="prompt-actions"><div><label style="color:#8FA6BC;font-size:12px"><input type="checkbox" id="ws-deploy" disabled> deploy (CLI only: needs explicit approval)</label></div>
       <button class="primary-button" id="ws-start" ${can ? "" : "disabled"} onclick="startBuild()">▶ Start build</button></div></div>
@@ -94,7 +110,7 @@ function workspacePage() {
 async function startBuild() {
   const goal = document.getElementById("workspace-prompt").value.trim();
   if (!goal) return;
-  const r = await fetch("api/build", {method: "POST", headers: {"Content-Type": "application/json", "X-RAHL": "1"}, body: JSON.stringify({goal})});
+  const r = await api("api/build", {method: "POST", headers: {"Content-Type": "application/json", "X-RAHL": "1"}, body: JSON.stringify({goal})});
   const j = await r.json();
   if (!r.ok) { document.getElementById("job-box").innerHTML = empty(j.error || "could not start"); return; }
   load();
@@ -112,7 +128,7 @@ function updateJob() {
     ${j.report ? `<pre style="white-space:pre-wrap;max-height:420px;overflow:auto;margin-top:12px">${esc(j.report)}</pre>` : ""}
     ${j.error ? `<p style="color:#FF5C5C">${esc(j.error)}</p>` : ""}</div>`;
 }
-async function cancelJob() { await fetch("api/cancel", {method: "POST", headers: {"X-RAHL": "1"}}); load(); }
+async function cancelJob() { await api("api/cancel", {method: "POST", headers: {"X-RAHL": "1"}}); load(); }
 
 function projectsPage() {
   const rows = S.projects.map(p => [esc(p.root), p.files, esc(p.languages), p.symbols]);

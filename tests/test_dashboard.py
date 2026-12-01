@@ -94,6 +94,16 @@ class TestDashboard(unittest.TestCase):
         self.assertTrue(s["reports"] and s["reports"][0]["verdict"] == "COMPLETE")
         self.assertTrue((Path(ws) / "calc.py").exists())
 
+    def test_token_protects_every_api_call(self):
+        db = Database(":memory:")
+        self.addCleanup(db.close)
+        port = self.serve(Dashboard(db, token="correct-horse-battery"))
+        self.assertEqual(_call(port, "/api/state")[0], 401)
+        self.assertEqual(_call(port, "/api/state", headers={"X-RAHL-Token": "wrong"})[0], 401)
+        self.assertEqual(_call(port, "/api/build", {"goal": "x"}, {"X-RAHL": "1"})[0], 401)
+        self.assertEqual(_call(port, "/api/state", headers={"X-RAHL-Token": "correct-horse-battery"})[0], 200)
+        self.assertEqual(_call(port, "/")[0], 200)                       # the page itself holds no data
+
     def test_serverless_entry_point_imports(self):
         import importlib
         mod = importlib.import_module("api.index")

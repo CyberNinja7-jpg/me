@@ -3,6 +3,7 @@
 Everything shown comes from recorded data (workflows, agent runs, test runs, audit, executions). Without an
 attached agent the dashboard is read-only; with one (python3 main.py --dashboard) the Workspace page can start
 a multi-agent build in the background. Only the loopback interface is served and POSTs need a custom header."""
+import hmac
 import html
 import json
 import shutil
@@ -30,7 +31,8 @@ ORDER = ["orchestrator", "architect", "coder", "debugger", "tester", "security",
 
 
 class Dashboard:
-    def __init__(self, db=None, monitor=None, agent=None, workspace=None):
+    def __init__(self, db=None, monitor=None, agent=None, workspace=None, token=None):
+        self.token = token or None            # when set, every /api/ call must send it in X-RAHL-Token
         self.db = db if db is not None else getattr(agent, "db", None)
         self.monitor = monitor or getattr(agent, "monitor", None)
         self.agent = agent
@@ -149,7 +151,7 @@ class Dashboard:
                 "command_network": settings.COMMAND_NETWORK, "auto_approve": settings.AUTO_APPROVE,
                 "max_agent_runs": settings.MAX_AGENT_RUNS, "repair_cycles": settings.REPAIR_CYCLES,
                 "deploy_configured": bool(settings.DEPLOY_COMMAND), "deploy_verify_configured": bool(settings.DEPLOY_VERIFY_COMMAND),
-                "workspace": str(self.workspace),
+                "workspace": str(self.workspace), "token_protected": bool(self.token),
             },
             "job": self.job(),
         }
@@ -218,6 +220,9 @@ class Dashboard:
         """Pure request handler shared by the local server and the serverless entry point.
         Returns (status, content_type, bytes)."""
         js = lambda code, obj: (code, "application/json", json.dumps(obj, default=str).encode("utf-8"))
+        if self.token and path.startswith("/api/") and not path.startswith("/api/health"):
+            if not hmac.compare_digest(str(headers.get("X-RAHL-Token") or ""), self.token):
+                return js(401, {"error": "token required", "auth": True})
         if method == "GET":
             if path.startswith("/api/state"):
                 return js(200, self.state())
