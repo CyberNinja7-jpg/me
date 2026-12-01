@@ -1,0 +1,3 @@
+# RAHL runs on the Python 3.9+ standard library only.
+# Optional extras:
+pytest>=8.0

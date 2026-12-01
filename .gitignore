@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+rahl.db
+audit.log
+.rahl/
+.sandbox/
+.env.local
+workspace/*
+!workspace/.gitkeep
+.env
