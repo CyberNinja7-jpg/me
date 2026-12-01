@@ -59,7 +59,7 @@ def _role_responder():
 def parse_args(argv=None):
     p = argparse.ArgumentParser(prog="rahl", description="RAHL autonomous coding agent")
     p.add_argument("goal", nargs="*", help="goal to run (omit for interactive chat)")
-    p.add_argument("--provider", help="anthropic | openai | mock (default from .env)")
+    p.add_argument("--provider", help="anthropic | gemini | openai | mock (default from .env)")
     p.add_argument("--model", help="model name (default from .env)")
     p.add_argument("--workspace", help="workspace directory")
     p.add_argument("--permissions", choices=["readonly", "standard", "full"], help="permission preset")

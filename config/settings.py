@@ -30,10 +30,12 @@ def _int(name, default):
 
 
 PROVIDER = os.getenv("RAHL_PROVIDER", "anthropic").lower()
-MODEL_NAME = os.getenv("RAHL_MODEL", "") or "claude-sonnet-5-5"
+_DEFAULT_MODELS = {"gemini": "gemini-flash-latest", "google": "gemini-flash-latest"}
+MODEL_NAME = os.getenv("RAHL_MODEL", "") or _DEFAULT_MODELS.get(PROVIDER, "claude-sonnet-5-5")
 FAST_MODEL = os.getenv("RAHL_FAST_MODEL", "") or MODEL_NAME
 PLAN_MODEL = os.getenv("RAHL_PLAN_MODEL", "") or MODEL_NAME
 API_KEY = (os.getenv("RAHL_API_KEY", "") or os.getenv("ANTHROPIC_API_KEY", "")
+           or os.getenv("GEMINI_API_KEY", "") or os.getenv("GOOGLE_API_KEY", "")
            or os.getenv("OPENAI_API_KEY", ""))
 API_BASE_URL = os.getenv("RAHL_API_BASE_URL", "")
 

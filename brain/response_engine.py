@@ -1,4 +1,4 @@
-"""Call the model and parse its responses. Providers: Anthropic, OpenAI-compatible, mock."""
+"""Call the model and parse its responses. Providers: Anthropic, Gemini, OpenAI-compatible, mock."""
 import json
 import re
 import time
@@ -76,9 +76,55 @@ class OpenAIProvider(Provider):
                           {"model": model, "messages": full, "max_tokens": max_tokens})
         self.last_usage = data.get("usage")
         try:
-            return data["choices"][0]["message"]["content"] or ""
+            content = data["choices"][0]["message"]["content"] or ""
+            if isinstance(content, list):
+                content = "".join(c.get("text", "") for c in content if isinstance(c, dict))
+            return content
         except (KeyError, IndexError, TypeError):
             raise ProviderError(f"unexpected response: {str(data)[:300]}")
+
+
+class GeminiProvider(Provider):
+    """Google Gemini through its native generateContent API (key in the x-goog-api-key header)."""
+    name = "gemini"
+
+    def __init__(self, api_key, base_url=None):
+        self.api_key = api_key
+        self.base_url = (base_url or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
+
+    @staticmethod
+    def _contents(messages):
+        out = []
+        for m in messages:
+            role = "model" if m.get("role") == "assistant" else "user"
+            text = m.get("content")
+            text = text if isinstance(text, str) else json.dumps(text)
+            if out and out[-1]["role"] == role:                 # Gemini wants alternating turns: merge neighbours
+                out[-1]["parts"][0]["text"] += "\n\n" + text
+            else:
+                out.append({"role": role, "parts": [{"text": text}]})
+        if not out or out[0]["role"] != "user":
+            out.insert(0, {"role": "user", "parts": [{"text": "(start)"}]})
+        return out
+
+    def complete(self, system, messages, model, max_tokens):
+        if not self.api_key:
+            raise ProviderError("No API key set. Put RAHL_API_KEY=... (your Gemini key) in the environment")
+        model = model[len("models/"):] if model.startswith("models/") else model
+        body = {"contents": self._contents(messages), "generationConfig": {"maxOutputTokens": max_tokens}}
+        if system:
+            body["systemInstruction"] = {"parts": [{"text": system}]}
+        data = _post_json(f"{self.base_url}/models/{model}:generateContent", {"x-goog-api-key": self.api_key}, body)
+        self.last_usage = data.get("usageMetadata")
+        cands = data.get("candidates") or []
+        if not cands:
+            fb = data.get("promptFeedback") or {}
+            raise ProviderError(f"Gemini returned no answer (blocked: {fb.get('blockReason', 'unknown')}): {str(data)[:300]}")
+        parts = (cands[0].get("content") or {}).get("parts") or []
+        text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+        if not text:
+            raise ProviderError(f"Gemini returned an empty answer (finishReason={cands[0].get('finishReason')})")
+        return text
 
 
 class MockProvider(Provider):
@@ -109,6 +155,8 @@ def build_provider(name=None, api_key=None, base_url=None):
     url = base_url if base_url is not None else settings.API_BASE_URL
     if name == "anthropic":
         return AnthropicProvider(key, url or None)
+    if name in ("gemini", "google"):
+        return GeminiProvider(key, url or None)
     if name in ("openai", "ollama", "local"):
         return OpenAIProvider(key, url or None)
     if name == "mock":

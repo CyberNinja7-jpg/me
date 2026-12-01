@@ -207,3 +207,41 @@ class TestAgentEndToEnd(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestGeminiProvider(unittest.TestCase):
+    def test_native_request_and_reply_against_a_fake_server(self):
+        import json as _j
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from brain.response_engine import GeminiProvider, ProviderError
+        seen = {}
+
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = _j.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                seen.update(path=self.path, key=self.headers.get("x-goog-api-key"), body=body)
+                out = (b'{"candidates":[{"content":{"parts":[{"text":"x","thought":true},{"text":"{\\"final\\":\\"ok\\"}"}]}}]}'
+                       if "good" in self.path else b'{"promptFeedback":{"blockReason":"SAFETY"}}')
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
+
+            def log_message(self, *a):
+                pass
+        srv = HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(lambda: (srv.shutdown(), srv.server_close()))
+        p = GeminiProvider("KEY123", f"http://127.0.0.1:{srv.server_address[1]}/v1beta")
+        msgs = [{"role": "user", "content": "a"}, {"role": "user", "content": "b"}, {"role": "assistant", "content": "c"}]
+        self.assertEqual(p.complete("SYS", msgs, "models/good-model", 100), '{"final":"ok"}')
+        self.assertEqual(seen["path"], "/v1beta/models/good-model:generateContent")
+        self.assertEqual(seen["key"], "KEY123")
+        self.assertEqual(seen["body"]["systemInstruction"]["parts"][0]["text"], "SYS")
+        self.assertEqual([c["role"] for c in seen["body"]["contents"]], ["user", "model"])   # neighbours merged
+        with self.assertRaises(ProviderError) as ctx:
+            p.complete("", msgs, "blocked-model", 100)
+        self.assertIn("SAFETY", str(ctx.exception))
+        with self.assertRaises(ProviderError):
+            GeminiProvider("").complete("", msgs, "m", 10)

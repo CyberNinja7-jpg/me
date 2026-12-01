@@ -100,8 +100,8 @@ class Dashboard:
         d = boundary.describe()
         has = lambda x: shutil.which(x) is not None
         return [
-            {"name": f"Model provider ({settings.PROVIDER})", "ok": bool(settings.API_KEY) or settings.PROVIDER != "anthropic",
-             "state": "configured" if (settings.API_KEY or settings.PROVIDER != "anthropic") else "no API key", "note": settings.MODEL_NAME},
+            {"name": f"Model provider ({settings.PROVIDER})", "ok": bool(settings.API_KEY) or settings.PROVIDER in ("openai", "ollama", "local"),
+             "state": "key set" if settings.API_KEY else "NO API KEY", "note": settings.MODEL_NAME},
             {"name": "Sandbox", "ok": d["filesystem_isolation"], "state": d["backend"],
              "note": "filesystem isolated" if d["filesystem_isolation"] else "network isolation only" if d["network_isolation"] else "resource limits only"},
             {"name": "git", "ok": has("git"), "state": "found" if has("git") else "missing", "note": "history and diffs"},
