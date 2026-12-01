@@ -162,6 +162,16 @@ class TestWorkflow(Base):
         self.assertTrue(any("Re-review after changes" in t.title for t in a.coordinator.tasks.all()))
         self.assertEqual(r.verdict, "COMPLETE", r.report)
 
+    def test_report_shows_the_real_error_when_the_model_fails(self):
+        class Boom(MockProvider):
+            def complete(self, *a, **k):
+                raise RuntimeError("HTTP 404: models/gemini-x is not found")
+        a = Agent(provider=Boom([]), workspace=str(self.ws), preset="standard", plan=False, db=self.db)
+        r = a.build("build calc.py")
+        self.assertNotEqual(r.verdict, "COMPLETE")
+        self.assertIn("Why stages failed", r.report)
+        self.assertIn("models/gemini-x is not found", r.report)
+
     def test_research_skipped_without_network_permission(self):
         a = self.agent(self.happy_script())
         r = a.build("build calc.py")

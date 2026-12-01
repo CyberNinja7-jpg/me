@@ -338,6 +338,12 @@ class DevelopmentWorkflow:
             L += ["## Blocking problems"] + [f"- {b}" for b in blocking] + [""]
         if warnings:
             L += ["## Warnings"] + [f"- {w}" for w in warnings] + [""]
+        reasons = []
+        for t in co.tasks.all():
+            if t.state in (TaskState.FAILED,) and t.result and str(t.result) not in reasons:
+                reasons.append(str(t.result))
+        if reasons:                                   # the real cause (model/API errors, tool failures), not just "failed"
+            L += ["## Why stages failed"] + [f"- {r[:600]}" for r in reasons[:6]] + [""]
         L += ["## Stages", "| stage | agent | state | attempts | steps | files |", "|---|---|---|---|---|---|"]
         for t in co.tasks.all():
             r = co.results.get(t.id)
